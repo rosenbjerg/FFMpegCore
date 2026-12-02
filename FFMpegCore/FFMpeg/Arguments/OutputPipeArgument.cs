@@ -29,6 +29,9 @@ public class OutputPipeArgument : PipeArgument, IOutputArgument
             throw new TaskCanceledException();
         }
 
-        await Reader.ReadAsync(Pipe, token).ConfigureAwait(false);
+        // The run cancels the token as soon as ffmpeg exits, which can be while the sink is still writing out what it read
+        // last. The read needs no token to end: ffmpeg closing its end of the pipe, on exit or when it is killed after a
+        // cancel, is the end of the stream.
+        await Reader.ReadAsync(Pipe, CancellationToken.None).ConfigureAwait(false);
     }
 }

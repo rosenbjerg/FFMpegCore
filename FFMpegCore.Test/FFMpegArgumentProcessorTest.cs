@@ -464,5 +464,38 @@ public class FFMpegArgumentProcessorTest
         Assert.IsNotEmpty(exception.Result.StandardError);
     }
 
+    // The frame is smaller than StreamPipeSink.BlockSize, so ffmpeg's whole output is one read; ffmpeg exits while the
+    // destination is still taking that block, and nothing of it may be lost
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    public async Task Processor_OutputPipe_KeepsWhatTheSinkIsStillWritingWhenFFmpegExits()
+    {
+        using var destination = new SlowlyWrittenStream(TimeSpan.FromSeconds(1));
+
+        await FFMpegArguments
+            .FromFileInput("color=c=gray:s=64x36:d=1", false, options => options.ForceFormat("lavfi"))
+            .OutputToPipe(new StreamPipeSink(destination), options => options.ForceFormat("image2pipe").WithVideoCodec(VideoCodec.Image.Png).WithFrameCount(1))
+            .ProcessAsynchronously(cancellationToken: TestContext.CancellationToken);
+
+        var png = destination.ToArray();
+        Assert.IsGreaterThan(12, png.Length);
+        CollectionAssert.AreEqual("IEND"u8.ToArray(), png[^8..^4]);
+    }
+
+    private sealed class SlowlyWrittenStream(TimeSpan delay) : MemoryStream
+    {
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, CancellationToken.None);
+            await base.WriteAsync(buffer, offset, count, cancellationToken);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(delay, CancellationToken.None);
+            await base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
     public TestContext TestContext { get; set; }
 }
