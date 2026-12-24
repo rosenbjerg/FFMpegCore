@@ -69,7 +69,7 @@ jobs:
           curl -fsSL --retry 3 -o "$archive" "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$VERSION/$archive"
           echo "$sha256  $archive" | sha256sum -c -
           case $archive in
-            *.zip) unzip -q "$archive" ;;
+            *.zip) 7z x "$archive" ;;
             *) tar -xJf "$archive" ;;
           esac
           ./ffmpeg -version
