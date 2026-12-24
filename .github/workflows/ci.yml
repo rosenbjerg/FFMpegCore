@@ -53,26 +53,27 @@ jobs:
         name: Lint with dotnet
         run: dotnet format FFMpegCore.sln --severity warn --verify-no-changes
 
-      - if: matrix.os != 'macos-latest'
-        name: Setup FFMpeg
-        uses: AnimMouse/setup-ffmpeg@178e0b4a408f06ce40d896c3cd79f50fa6f8b0c3 # 1.2.5
-        with:
-          version: '8.1'
-          token: ${{ github.token }}
-
-      - if: matrix.os == 'macos-latest'
-        name: Setup FFMpeg (macOS)
+      - name: Setup FFMpeg
+        shell: bash
         env:
           VERSION: 8.1.3-2
-          SHA256: d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f
         run: |
-          archive="$RUNNER_TEMP/ffmpeg.tar.xz"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$VERSION/jellyfin-ffmpeg_${VERSION}_portable_macarm64-gpl.tar.xz"
-          echo "$SHA256  $archive" | shasum -a 256 -c -
+          case $RUNNER_OS in
+            Linux) build=linux64-gpl.tar.xz sha256=1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6 ;;
+            macOS) build=macarm64-gpl.tar.xz sha256=d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f ;;
+            Windows) build=win64-clang-gpl.zip sha256=b65dd5011a80b5abec08bd559489cf188217238c8e38b5bf553504c974f5694d ;;
+          esac
+          archive="jellyfin-ffmpeg_${VERSION}_portable_$build"
           mkdir "$RUNNER_TEMP/ffmpeg"
-          tar -xJf "$archive" -C "$RUNNER_TEMP/ffmpeg"
-          "$RUNNER_TEMP/ffmpeg/ffmpeg" -version
-          "$RUNNER_TEMP/ffmpeg/ffprobe" -version
+          cd "$RUNNER_TEMP/ffmpeg"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$VERSION/$archive"
+          echo "$sha256  $archive" | sha256sum -c -
+          case $archive in
+            *.zip) unzip -q "$archive" ;;
+            *) tar -xJf "$archive" ;;
+          esac
+          ./ffmpeg -version
+          ./ffprobe -version
           echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
 
       - name: Test with dotnet
