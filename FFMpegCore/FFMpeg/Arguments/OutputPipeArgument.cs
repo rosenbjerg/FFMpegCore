@@ -21,14 +21,20 @@ public class OutputPipeArgument : PipeArgument, IOutputArgument
         }
     }
 
-    protected override async Task ProcessDataAsync(CancellationToken token)
+    protected override Task ProcessDataAsync(CancellationToken token)
     {
-        await Pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
+        return ProcessDataAsync(token, token);
+    }
+
+    private protected override async Task ProcessDataAsync(CancellationToken exited, CancellationToken aborted)
+    {
+        await Pipe.WaitForConnectionAsync(exited).ConfigureAwait(false);
         if (!Pipe.IsConnected)
         {
             throw new TaskCanceledException();
         }
 
-        await Reader.ReadAsync(Pipe, token).ConfigureAwait(false);
+        // Don't pass exited: ffmpeg exits while the sink is still writing its last block, which would be dropped
+        await Reader.ReadAsync(Pipe, aborted).ConfigureAwait(false);
     }
 }

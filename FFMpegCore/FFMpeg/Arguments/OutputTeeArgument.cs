@@ -1,6 +1,6 @@
 ﻿namespace FFMpegCore.Arguments;
 
-internal class OutputTeeArgument : IOutputArgument
+internal class OutputTeeArgument : IOutputArgument, IDrainingArgument
 {
     private readonly TeeOutputOptions _options;
 
@@ -27,7 +27,12 @@ internal class OutputTeeArgument : IOutputArgument
 
     public Task During(CancellationToken cancellationToken = default)
     {
-        return Task.WhenAll(Targets.Select(target => target.During(cancellationToken)));
+        return ((IDrainingArgument)this).During(cancellationToken, cancellationToken);
+    }
+
+    Task IDrainingArgument.During(CancellationToken exited, CancellationToken aborted)
+    {
+        return Task.WhenAll(Targets.Select(target => target.During(exited, aborted)));
     }
 
     public void Post()

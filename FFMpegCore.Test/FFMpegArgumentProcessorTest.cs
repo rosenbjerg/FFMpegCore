@@ -464,5 +464,87 @@ public class FFMpegArgumentProcessorTest
         Assert.IsNotEmpty(exception.Result.StandardError);
     }
 
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    [DataRow(1, 0, DisplayName = "one frame, destination writes immediately")]
+    [DataRow(1, 1000, DisplayName = "one frame, last write outlasts ffmpeg")]
+    [DataRow(3, 1000, DisplayName = "three frames, last write outlasts ffmpeg")]
+    public async Task Processor_OutputPipe_KeepsTheLastWriteWhenFFmpegExits(int frames, int lastWriteDelay)
+    {
+        var expectedLength = 64 * 36 * frames;
+        using var destination = new SlowLastWriteStream(expectedLength, lastWriteDelay);
+
+        var result = await FFMpegArguments
+            .FromFileInput("color=c=gray:s=64x36", false, options => options.ForceFormat("lavfi"))
+            .OutputToPipe(new StreamPipeSink(destination), options => options
+                .ForceFormat("rawvideo")
+                .WithPixelFormat("gray")
+                .WithFrameCount(frames))
+            .ProcessAsynchronously(cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsTrue(result.Success);
+        Assert.AreEqual(expectedLength, destination.Length);
+    }
+
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    public async Task Processor_OutputToTee_KeepsTheLastWriteToAPipeWhenFFmpegExits()
+    {
+        const int expectedLength = 64 * 36;
+        using var destination = new SlowLastWriteStream(expectedLength, 1000);
+
+        await FFMpegArguments
+            .FromFileInput("color=c=gray:s=64x36", false, options => options.ForceFormat("lavfi"))
+            .OutputToTee(outputs => outputs
+                    .OutputToPipe(new StreamPipeSink(destination), target => target.ForceFormat("rawvideo")),
+                options => options.WithMap(0).WithVideoCodec("rawvideo").WithPixelFormat("gray").WithFrameCount(1))
+            .ProcessAsynchronously(cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual(expectedLength, destination.Length);
+    }
+
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    [DataRow(1, DisplayName = "ffmpeg has exited")]
+    [DataRow(100_000, DisplayName = "ffmpeg is still running")]
+    public async Task Processor_OutputPipe_CancelEndsARunWhoseDestinationHasStalled(int frames)
+    {
+        using var destination = new StalledStream();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+
+        var result = await FFMpegArguments
+            .FromFileInput("color=c=gray:s=64x36", false, options => options.ForceFormat("lavfi"))
+            .OutputToPipe(new StreamPipeSink(destination), options => options
+                .ForceFormat("rawvideo")
+                .WithPixelFormat("gray")
+                .WithFrameCount(frames))
+            .CancellableThrough(cancellation.Token, TimeSpan.FromMilliseconds(500))
+            .ProcessAsynchronously(false)
+            .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+
+        Assert.IsTrue(result.Cancelled);
+    }
+
+    private sealed class SlowLastWriteStream(int expectedLength, int lastWriteDelay) : MemoryStream
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Length + buffer.Length >= expectedLength)
+            {
+                await Task.Delay(lastWriteDelay, CancellationToken.None);
+            }
+
+            await base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+    }
+
     public TestContext TestContext { get; set; }
 }

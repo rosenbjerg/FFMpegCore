@@ -190,7 +190,7 @@ public class FFMpegArgumentProcessor
         return HandleCompletion(throwOnError, processResult, cancelled);
     }
 
-    private async Task<IProcessResult> Process(FFOptions options, CancellationTokenSource cancellationTokenSource, CancellationToken runToken)
+    private async Task<IProcessResult> Process(FFOptions options, CancellationTokenSource aborted, CancellationToken runToken)
     {
         IProcessResult processResult = null!;
         var tokens = runToken.CanBeCanceled
@@ -231,14 +231,14 @@ public class FFMpegArgumentProcessor
                 ExecuteIgnoringFinishedProcessExceptions(() => instance.SendInput("q"));
 
                 // Don't wait for the grace period here: this runs inside the caller's CancellationTokenSource.Cancel()
-                Task.Delay(gracePeriod, cancellationTokenSource.Token).ContinueWith(delay =>
+                Task.Delay(gracePeriod, aborted.Token).ContinueWith(delay =>
                 {
                     if (delay.IsCanceled)
                     {
                         return;
                     }
 
-                    ExecuteIgnoringFinishedProcessExceptions(cancellationTokenSource.Cancel);
+                    ExecuteIgnoringFinishedProcessExceptions(aborted.Cancel);
                     ExecuteIgnoringFinishedProcessExceptions(() => instance.Kill());
                 }, TaskScheduler.Default);
 
@@ -267,11 +267,12 @@ public class FFMpegArgumentProcessor
 
             try
             {
-                var during = _ffMpegArguments.During(cancellationTokenSource.Token);
+                using var exited = CancellationTokenSource.CreateLinkedTokenSource(aborted.Token);
+                var during = _ffMpegArguments.During(exited.Token, aborted.Token);
                 var exit = instance.WaitForExitAsync().ContinueWith(t =>
                 {
                     processResult = t.Result;
-                    cancellationTokenSource.Cancel();
+                    exited.Cancel();
                 });
 
                 try
@@ -293,6 +294,9 @@ public class FFMpegArgumentProcessor
             finally
             {
                 CancelEvent -= OnCancelEvent;
+
+                // Drops the grace period still being waited out, which would otherwise act on a run that is over
+                aborted.Cancel();
             }
         }
     }
