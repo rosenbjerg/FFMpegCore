@@ -539,9 +539,11 @@ public class FFMpegArgumentProcessorTest
             var pipeName = argument.PipePath.Replace("unix:", string.Empty).Replace(@"\\.\pipe\", string.Empty);
             using var ffmpeg = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
             await ffmpeg.ConnectAsync(TestContext.CancellationToken);
-            await ffmpeg.WriteAsync(new byte[100], TestContext.CancellationToken);
 
+            // Don't await the write before During: a Windows pipe has no buffer, so it only completes once the sink reads
+            var write = ffmpeg.WriteAsync(new byte[100], TestContext.CancellationToken);
             var during = argument.During(new CancellationToken(true), CancellationToken.None);
+            await write;
             ffmpeg.Dispose();
             await during;
         }
