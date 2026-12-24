@@ -55,21 +55,22 @@ jobs:
 
       - name: Setup FFMpeg
         shell: bash
-        env:
-          VERSION: 8.1.3-2
         run: |
+          jellyfin=https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable
+          btbn=https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n8.1.3-27-g8dca1586f4
           case $RUNNER_OS in
-            Linux) build=linux64-gpl.tar.xz sha256=1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6 ;;
-            macOS) build=macarm64-gpl.tar.xz sha256=d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f ;;
-            Windows) build=win64-clang-gpl.zip sha256=b65dd5011a80b5abec08bd559489cf188217238c8e38b5bf553504c974f5694d ;;
+            Linux) url=${jellyfin}_linux64-gpl.tar.xz sha256=1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6 ;;
+            macOS) url=${jellyfin}_macarm64-gpl.tar.xz sha256=d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f ;;
+            # Jellyfin's Windows build crashes when encoding theora.
+            Windows) url=$btbn-win64-gpl-8.1.zip sha256=401dffcf14c301082e1fc03b0bc876b92ea676bfc521fc56e80a1537d137034f ;;
           esac
-          archive="jellyfin-ffmpeg_${VERSION}_portable_$build"
+          archive=${url##*/}
           mkdir "$RUNNER_TEMP/ffmpeg"
           cd "$RUNNER_TEMP/ffmpeg"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v$VERSION/$archive"
+          curl -fsSL --retry 3 -o "$archive" "$url"
           echo "$sha256  $archive" | sha256sum -c -
           case $archive in
-            *.zip) 7z x "$archive" ;;
+            *.zip) 7z e "$archive" -r ffmpeg.exe ffprobe.exe ;;
             *) tar -xJf "$archive" ;;
           esac
           ./ffmpeg -version
