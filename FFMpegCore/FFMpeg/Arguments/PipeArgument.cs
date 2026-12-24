@@ -15,7 +15,7 @@ public abstract class PipeArgument : IInputOutputArgument, IDrainingArgument
         _direction = direction;
     }
 
-    private string PipeName { get; }
+    private protected string PipeName { get; }
     public string PipePath => PipeHelpers.GetPipePath(PipeName);
 
     protected NamedPipeServerStream Pipe { get; private set; } = null!;

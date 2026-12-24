@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using System.IO.Pipes;
+using FFMpegCore.Arguments;
 using FFMpegCore.Enums;
 using FFMpegCore.Exceptions;
 using FFMpegCore.Pipes;
@@ -523,6 +525,54 @@ public class FFMpegArgumentProcessorTest
             .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
         Assert.IsTrue(result.Cancelled);
+    }
+
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    public async Task OutputPipe_KeepsWhatWasWrittenBeforeTheConnectionWasNoticed()
+    {
+        using var destination = new MemoryStream();
+        var argument = new OutputPipeArgument(new StreamPipeSink(destination));
+        argument.Pre(new FFOptions());
+        try
+        {
+            var pipeName = argument.PipePath.Replace("unix:", string.Empty).Replace(@"\\.\pipe\", string.Empty);
+            using var ffmpeg = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
+            await ffmpeg.ConnectAsync(TestContext.CancellationToken);
+            await ffmpeg.WriteAsync(new byte[100], TestContext.CancellationToken);
+
+            var during = argument.During(new CancellationToken(true), CancellationToken.None);
+            ffmpeg.Dispose();
+            await during;
+        }
+        finally
+        {
+            argument.Post();
+        }
+
+        Assert.AreEqual(100, destination.Length);
+    }
+
+    [TestMethod]
+    [Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]
+    public async Task OutputPipe_StopsWaitingWhenFFmpegExitsWithoutConnecting()
+    {
+        using var destination = new MemoryStream();
+        using var exited = new CancellationTokenSource();
+        var argument = new OutputPipeArgument(new StreamPipeSink(destination));
+        argument.Pre(new FFOptions());
+        try
+        {
+            var during = argument.During(exited.Token, CancellationToken.None);
+            exited.Cancel();
+            await during.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+        }
+        finally
+        {
+            argument.Post();
+        }
+
+        Assert.AreEqual(0, destination.Length);
     }
 
     private sealed class SlowLastWriteStream(int expectedLength, int lastWriteDelay) : MemoryStream
