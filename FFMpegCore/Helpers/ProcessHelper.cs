@@ -12,18 +12,7 @@ internal static class ProcessHelper
     // callers block pool threads on this (under FFMpegCache's lock) until it returns — see #580.
     public static (int ExitCode, IReadOnlyList<string> OutputData) Run(string fileName, string arguments)
     {
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            }
-        };
+        using var process = new Process { StartInfo = CreateStartInfo(fileName, arguments) };
 
         try
         {
@@ -33,6 +22,8 @@ internal static class ProcessHelper
         {
             throw new InstanceFileNotFoundException(fileName, e);
         }
+
+        process.StandardInput.Close();
 
         var errorDrain = new Thread(() => process.StandardError.ReadToEnd()) { IsBackground = true };
         errorDrain.Start();
@@ -46,5 +37,21 @@ internal static class ProcessHelper
         errorDrain.Join();
         process.WaitForExit();
         return (process.ExitCode, outputData);
+    }
+
+    // Keep all three streams redirected: with any of them inherited, .NET on Unix restores the terminal
+    // before it reports the exit, and WaitForExit hangs when the terminal is blocked — see #632.
+    internal static ProcessStartInfo CreateStartInfo(string fileName, string arguments)
+    {
+        return new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
     }
 }
