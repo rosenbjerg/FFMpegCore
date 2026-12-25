@@ -313,6 +313,9 @@ var processor = FFMpegArguments
 
 Pass `TimeSpan.Zero` to kill ffmpeg straight away, at the cost of whatever it had not yet written.
 
+A run that writes to an `IPipeSink` ends when the sink has finished, which can be after ffmpeg has exited. The token the sink receives is
+cancelled only when the grace period runs out, so pass a cancellation token if the destination can stall.
+
 ### Multiple outputs
 
 `OutputToMany` writes several outputs from one input using ffmpeg's own repeated outputs, which encodes once per output:

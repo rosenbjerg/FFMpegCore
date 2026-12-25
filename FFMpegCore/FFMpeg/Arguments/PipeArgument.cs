@@ -4,7 +4,7 @@ using FFMpegCore.Pipes;
 
 namespace FFMpegCore.Arguments;
 
-public abstract class PipeArgument : IInputOutputArgument
+public abstract class PipeArgument : IInputOutputArgument, IDrainingArgument
 {
     private readonly PipeDirection _direction;
     private readonly object _pipeLock = new();
@@ -15,7 +15,7 @@ public abstract class PipeArgument : IInputOutputArgument
         _direction = direction;
     }
 
-    private string PipeName { get; }
+    private protected string PipeName { get; }
     public string PipePath => PipeHelpers.GetPipePath(PipeName);
 
     protected NamedPipeServerStream Pipe { get; private set; } = null!;
@@ -44,11 +44,16 @@ public abstract class PipeArgument : IInputOutputArgument
         }
     }
 
-    public async Task During(CancellationToken cancellationToken = default)
+    public Task During(CancellationToken cancellationToken = default)
+    {
+        return ((IDrainingArgument)this).During(cancellationToken, cancellationToken);
+    }
+
+    async Task IDrainingArgument.During(CancellationToken exited, CancellationToken aborted)
     {
         try
         {
-            await ProcessDataAsync(cancellationToken).ConfigureAwait(false);
+            await ProcessDataAsync(exited, aborted).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -68,4 +73,9 @@ public abstract class PipeArgument : IInputOutputArgument
     }
 
     protected abstract Task ProcessDataAsync(CancellationToken token);
+
+    private protected virtual Task ProcessDataAsync(CancellationToken exited, CancellationToken aborted)
+    {
+        return ProcessDataAsync(exited);
+    }
 }

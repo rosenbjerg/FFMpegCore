@@ -287,10 +287,10 @@ public sealed class FFMpegArguments : FFMpegArgumentsBase
         }
     }
 
-    internal async Task During(CancellationToken cancellationToken = default)
+    internal async Task During(CancellationToken exited, CancellationToken aborted)
     {
         var inputOutputArguments = Arguments.OfType<IInputOutputArgument>();
-        await Task.WhenAll(inputOutputArguments.Select(io => io.During(cancellationToken))).ConfigureAwait(false);
+        await Task.WhenAll(inputOutputArguments.Select(io => io.During(exited, aborted))).ConfigureAwait(false);
     }
 
     internal void Post()
