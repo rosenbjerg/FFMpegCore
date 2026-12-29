@@ -112,7 +112,7 @@ A missing ffprobe input throws `FileNotFoundException`, as a missing ffmpeg inpu
 
 ## Tests
 
-- MSTest with `[Parallelize(Scope = ExecutionScope.MethodLevel)]` — tests run concurrently. Always write outputs to `new TemporaryFile("out.mp4")` (GUID-prefixed in the temp dir, deleted on dispose) and read inputs from `TestResources.*` (`Resources/` is copied to the output dir).
+- MSTest with `[Parallelize(Scope = ExecutionScope.MethodLevel)]` — tests run concurrently. The workers block as many thread-pool threads as there are processors, so `AssemblySetup` raises the pool's minimum; without spare threads the pipe and cancellation tests stall. Always write outputs to `new TemporaryFile("out.mp4")` (GUID-prefixed in the temp dir, deleted on dispose) and read inputs from `TestResources.*` (`Resources/` is copied to the output dir).
 - Long-running tests use `[Timeout(BaseTimeoutMilliseconds, CooperativeCancellation = true)]` and chain `.CancellableThrough(TestContext.CancellationToken)` so a timeout actually stops ffmpeg.
 - `[OsSpecificTestMethod(OsPlatforms.Windows | OsPlatforms.Linux)]` marks tests inconclusive on other platforms — `System.Drawing.Common` tests are Windows-only.
 - `ArgumentBuilderTest` asserts exact argument strings via `.Arguments` without launching ffmpeg — prefer this for argument changes; it's fast and platform-independent.
