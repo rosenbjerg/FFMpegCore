@@ -9,7 +9,7 @@ public class AssemblySetup
     private const int MinWorkerThreads = 64;
 
     [AssemblyInitialize]
-    public static void ReserveThreadPoolThreads(TestContext context)
+    public static void ReserveThreadPoolThreads(TestContext _)
     {
         ThreadPool.GetMinThreads(out var minWorker, out var minIo);
         ThreadPool.SetMinThreads(Math.Max(minWorker, MinWorkerThreads), minIo);
